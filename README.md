@@ -6,12 +6,16 @@ A Python utility to convert text files containing Python dictionaries into CSV f
 
 -   Parses text files where each line is a valid Python dictionary substring.
 -   Uses a custom BNF grammar parser (`bnflib`).
--   **Flattens nested dictionaries** automatically (e.g., `{'a': {'b': 1}}` -> column `a.b`).
--   Output is a standard CSV file that can be opened in Excel, Google Sheets, etc.
+-   **Preserves nested dictionaries** (e.g., `{'a': {'b': 1}}` is kept as object/string in cell).
+-   Output is an Excel file (`.xlsx`).
 
 ## Installation
 
-No external dependencies are required for running the script if you have the `src` folder (bnflib) present.
+Requires `pandas` and `openpyxl`.
+
+```bash
+pip install pandas openpyxl
+```
 
 ## Usage
 
@@ -31,14 +35,11 @@ python dict_to_excel.py <input_file> <output_file>
 
 **Command:**
 ```bash
-python dict_to_excel.py data.txt users.csv
+python dict_to_excel.py data.txt users.xlsx
 ```
 
-**Output CSV:**
-```csv
-id,info.name,info.role
-1,Alice,Admin
-```
+**Output Excel:**
+Contains columns `id` and `info`. Column `info` will contain `{'name': 'Alice', 'role': 'Admin'}`.
 
 ## Project Structure
 

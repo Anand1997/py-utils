@@ -1,7 +1,6 @@
 
 import sys
-import csv
-import re
+import pandas as pd
 
 # Add src to path to import bnflib
 sys.path.append('src')
@@ -10,20 +9,6 @@ try:
 except ImportError:
     print("Error: Could not import bnflib. Make sure you are running this from the project root and 'src' directory exists.")
     sys.exit(1)
-
-def flatten_dict(d, parent_key='', sep='.'):
-    """
-    Flatten a nested dictionary.
-    Keys are concatenated with 'sep'.
-    """
-    items = []
-    for k, v in d.items():
-        new_key = f"{parent_key}{sep}{k}" if parent_key else k
-        if isinstance(v, dict):
-            items.extend(flatten_dict(v, new_key, sep=sep).items())
-        else:
-            items.append((new_key, v))
-    return dict(items)
 
 def clean_parsed_value(val):
     """
@@ -38,11 +23,14 @@ def clean_parsed_value(val):
 
 def main():
     if len(sys.argv) < 3:
-        print("Usage: python dict_to_excel.py <input_file> <output_csv>")
+        print("Usage: python dict_to_excel.py <input_file> <output_xlsx>")
         sys.exit(1)
 
     input_file = sys.argv[1]
     output_file = sys.argv[2]
+    
+    if not output_file.endswith('.xlsx'):
+        output_file += '.xlsx'
 
     # Define BNF Grammar for a simplified Python Dictionary
     # We use regex for strings and numbers to utilize Lark's capabilities
@@ -80,29 +68,18 @@ def main():
                     parsed_tree = parser.parse(line)
                     
                     # unique logic to convert the simplified tree back to a python dict
-                    # The simplify_tree from bnflib returns a dict with "type" and "children"
-                    # We need to interpret this structure.
-                    
                     def interpret(node):
                         if isinstance(node, dict) and "type" in node:
                             node_type = node["type"]
                             children = node["children"]
                             
                             if node_type == "dict":
-                                # dict -> "{" members "}"
-                                # members is the second child (index 1) if we count tokens? 
-                                # Wait, simplify_tree might filter out punctuation if they are not in the tree?
-                                # Let's inspect the children.
-                                # Actually, simplify_tree keeps all nodes.
-                                # Based on grammar: <dict> ::= "{" <members> "}"
-                                # children: matches for "{", members, "}"
                                 for child in children:
                                     if isinstance(child, dict) and child.get("type") == "members":
                                         return interpret(child)
                                 return {} # Empty dict
                                 
                             elif node_type == "members":
-                                # members ::= pair | pair "," members | ""
                                 d = {}
                                 for child in children:
                                     if isinstance(child, dict) and child.get("type") == "pair":
@@ -112,7 +89,6 @@ def main():
                                 return d
 
                             elif node_type == "pair":
-                                # pair ::= string ":" value
                                 key = None
                                 value = None
                                 for child in children:
@@ -123,18 +99,15 @@ def main():
                                 return {key: value}
 
                             elif node_type == "value":
-                                # value ::= string | number | dict | list
                                 return interpret(children[0])
 
                             elif node_type == "list":
-                                # list ::= "[" elements "]"
                                 for child in children:
                                     if isinstance(child, dict) and child.get("type") == "elements":
                                         return interpret(child)
                                 return []
 
                             elif node_type == "elements":
-                                # elements ::= value | value "," elements | ""
                                 l = []
                                 for child in children:
                                     if isinstance(child, dict) and child.get("type") == "value":
@@ -144,7 +117,6 @@ def main():
                                 return l
 
                             elif node_type == "string":
-                                # string ::= ...
                                 val = children[0]
                                 return clean_parsed_value(val)
                                 
@@ -165,11 +137,11 @@ def main():
                          print(f"Warning: Line {line_num} did not parse into a dictionary. Skipping.")
                          continue
                          
-                    parsed_data.append(flatten_dict(result_dict))
+                    # Append raw dict, pandas will handle it (nested dicts become objects/strings)
+                    parsed_data.append(result_dict)
 
                 except Exception as e:
                     print(f"Error parsing line {line_num}: {e}")
-                    # print(f"Line content: {line}")
                     continue
 
     except FileNotFoundError:
@@ -180,22 +152,15 @@ def main():
         print("No valid data found to write.")
         sys.exit(0)
 
-    # Collect all unique keys for CSV header
-    fieldnames = set()
-    for d in parsed_data:
-        fieldnames.update(d.keys())
-    
-    fieldnames = sorted(list(fieldnames))
+    # Convert to DataFrame
+    df = pd.DataFrame(parsed_data)
 
-    # Write to CSV
+    # Write to Excel
     try:
-        with open(output_file, 'w', newline='', encoding='utf-8') as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(parsed_data)
+        df.to_excel(output_file, index=False)
         print(f"Successfully wrote {len(parsed_data)} rows to {output_file}")
     except Exception as e:
-        print(f"Error writing to CSV: {e}")
+        print(f"Error writing to Excel: {e}")
         sys.exit(1)
 
 if __name__ == "__main__":
